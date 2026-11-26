@@ -1,134 +1,114 @@
 # Att göra-lista (.NET version)
 
-En fristående .NET/C#-version av fullstackprojektet **Att göra-lista**. Repositoryt är avsett att ligga bredvid originalet och ändrar inte Java/Spring Boot-versionen.
+[![Backend CI](https://github.com/StefanOhlsson/att-gora-lista-dotnet/actions/workflows/backend.yml/badge.svg)](https://github.com/StefanOhlsson/att-gora-lista-dotnet/actions/workflows/backend.yml)
 
-> Rekommenderat GitHub-namn: `att-gora-lista-dotnet`  
-> Visningsnamn i dokumentation: **att-gora-lista (.NET version)**
+En fristående .NET/C#-version av fullstackprojektet **Att göra-lista**. Samma funktionalitet som i originalet (Java/Spring Boot) är byggd med ASP.NET Core, Entity Framework Core, PostgreSQL och en React-frontend. API-kontraktet är detsamma, så frontend fungerar oavsett om backend är skriven i Java eller C#.
 
-## Syfte
+Med applikationen kan du skapa uppgifter, ändra status (med automatisk statushistorik) och ta bort uppgifter.
 
-Projektet visar hur samma funktionalitet kan byggas med:
+## Innehåll
 
-- **Backend:** .NET 8, ASP.NET Core Web API, Entity Framework Core och PostgreSQL
-- **Frontend:** React, TypeScript, Vite och Axios
-- **API-dokumentation:** Swagger/OpenAPI
-- **Tester:** xUnit och EF Core InMemory
-- **Drift:** Docker och Docker Compose
+- [Teknik](#teknik)
+- [Snabbstart med Docker](#snabbstart-med-docker)
+- [Lokal utveckling](#lokal-utveckling)
+- [API](#api)
+- [Arkitektur](#arkitektur)
+- [Konfiguration](#konfiguration)
+- [Tester och CI](#tester-och-ci)
+- [Databas och migreringar](#databas-och-migreringar)
+- [Felsökning](#felsökning)
+- [Fortsatt utveckling](#fortsatt-utveckling)
+- [Licens](#licens)
 
-API-kontraktet följer originalets huvudendpoints så att frontend kan använda backend utan att känna till om implementationen är Java eller C#:
+## Teknik
 
-| Metod | Endpoint | Beskrivning |
-|---|---|---|
-| GET | `/api/todos` | Hämta alla uppgifter |
-| GET | `/api/todos/{id}` | Hämta en uppgift |
-| POST | `/api/todos` | Skapa uppgift |
-| PUT | `/api/todos/{id}` | Uppdatera uppgift |
-| PATCH | `/api/todos/{id}/status` | Ändra status och skapa historik |
-| DELETE | `/api/todos/{id}` | Ta bort uppgift |
+| Del | Teknik |
+|---|---|
+| Backend | .NET 8, ASP.NET Core Web API, Entity Framework Core 8, Npgsql |
+| Databas | PostgreSQL 16 |
+| Frontend | React 19, TypeScript, Vite 7, Axios |
+| API-dokumentation | Swagger/OpenAPI (Swashbuckle) |
+| Tester | xUnit och EF Core InMemory |
+| Drift | Docker och Docker Compose, nginx för frontend |
+| CI | GitHub Actions (build och test av backend) |
 
-## Arkitektur
+## Snabbstart med Docker
 
-```text
-frontend (React, lokalt 5173 / Docker http://localhost:5174)
-        |
-        | HTTP / JSON
-        v
-backend (ASP.NET Core, lokalt 8080 / Docker 8081)
-        |
-        | Entity Framework Core
-        v
-PostgreSQL (lokalt 5432 / Docker 5433)
-```
-
-Backend är uppdelad i tydliga lager:
-
-- `Controllers`: HTTP, statuskoder och validering av anrop
-- `Services`: affärslogik och statusändringar
-- `Data`: Entity Framework Core och exempeldata
-- `Models`: databasentiteter och enum-värden
-- `Dtos`: API-kontrakt som skyddar databasen från direkt exponering
-- `Mapping`: konvertering mellan entiteter och DTO:er
-
-## Förutsättningar
-
-### Alternativ A: Docker
-
-- Docker Desktop
-- Docker Compose v2
-
-### Alternativ B: Lokal utveckling
-
-- .NET 8 SDK
-- Node.js 20 eller senare
-- PostgreSQL 16
-- Valfri editor, exempelvis Visual Studio Community 2022, Rider eller VS Code
-
-## Starta hela lösningen med Docker
-
-Från repositoryts rot:
+**Krav:** Docker Desktop med Docker Compose v2.
 
 ```bash
+git clone https://github.com/StefanOhlsson/att-gora-lista-dotnet.git
+cd att-gora-lista-dotnet
 docker compose up --build
 ```
 
-Första gången tar bygget en stund eftersom Docker-avbildningarna för backend och frontend byggs. Applikationen är uppe när loggen visar att backend lyssnar (`Now listening on: http://[::]:8080`) och frontend-containern har startat.
+Första gången tar bygget en stund. Applikationen är uppe när loggen visar `Now listening on: http://[::]:8080` från backend.
 
-### Använd applikationen
-
-När applikationen är uppe startar man en webbläsare och går till:
-
-**http://localhost:5174/**
-
-Där visas att göra-listan, och du kan skapa, redigera, ändra status på och ta bort uppgifter. Exempeldata skapas automatiskt första gången databasen startas.
-
-Övriga adresser när lösningen körs i Docker:
+Öppna sedan **http://localhost:5174/** i webbläsaren. Tio exempeluppgifter skapas automatiskt första gången databasen startar.
 
 | Tjänst | Adress |
 |---|---|
-| Frontend (webbapplikationen) | http://localhost:5174/ |
+| Frontend | http://localhost:5174/ |
 | Backend API | http://localhost:8081/api/todos |
 | Swagger | http://localhost:8081/swagger |
-| PostgreSQL | `localhost:5433` (användare `postgres`, lösenord `postgres`) |
+| PostgreSQL | `localhost:5433` (databas `attgoralista`, användare `postgres`, lösenord `postgres`) |
 
 > Portarna på värddatorn (5174, 8081 och 5433) skiljer sig från standardportarna så att Docker-versionen kan köras samtidigt som en lokal utvecklingsmiljö eller originalprojektet.
 
 Stoppa lösningen:
 
 ```bash
-docker compose down
+docker compose down        # stoppar containrarna, databasen behålls
+docker compose down -v     # stoppar och raderar även databasvolymen
 ```
 
-Stoppa och radera även databasvolymen:
+## Lokal utveckling
 
-```bash
-docker compose down -v
-```
+**Krav:**
 
-## Starta lokalt utan Docker
+- .NET 8 SDK
+- Node.js 20.19+ eller 22.12+ (krävs av Vite 7)
+- PostgreSQL 16, lokalt installerad eller via Docker
+- Valfri editor, till exempel Visual Studio 2022, Rider eller VS Code
+
+| Tjänst | Adress |
+|---|---|
+| Frontend | http://localhost:5173/ |
+| Backend API | http://localhost:8080/api/todos |
+| Swagger | http://localhost:8080/swagger |
 
 ### 1. Starta PostgreSQL
 
-Skapa en databas och användare, eller använd PostgreSQL från `docker-compose.yml`:
+Enklast är att bara starta databasen från `docker-compose.yml`:
 
 ```bash
 docker compose up db -d
 ```
 
-Observera att databasen från `docker-compose.yml` exponeras på port **5433** på värddatorn. Använd i så fall `Port=5433` i anslutningssträngen (se steg 2).
+Den databasen exponeras på port **5433**, så du måste peka backend dit (se steg 2).
+
+Använder du en lokalt installerad PostgreSQL på port 5432 räcker det med en användare `postgres` med lösenordet `postgres` och rätt att skapa databaser. Databasen `attgoralista` och dess tabeller skapas automatiskt när backend startar.
 
 ### 2. Starta backend
 
 ```bash
 cd backend/AttGoraLista.Api
-dotnet restore
 dotnet run
 ```
 
-Backend använder anslutningen i `appsettings.Development.json`. Miljövariabeln nedan kan användas för att skriva över den:
+Backend startar på http://localhost:8080 i Development-läge (se `Properties/launchSettings.json`), så Swagger finns på http://localhost:8080/swagger.
+
+Standardanslutningen i `appsettings.json` pekar på `localhost:5432`. Kör du databasen från Docker (port 5433) skriver du över den med en miljövariabel:
 
 ```powershell
-$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=attgoralista;Username=postgres;Password=postgres"
+# PowerShell
+$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5433;Database=attgoralista;Username=postgres;Password=postgres"
 dotnet run
+```
+
+```bash
+# bash
+ConnectionStrings__DefaultConnection="Host=localhost;Port=5433;Database=attgoralista;Username=postgres;Password=postgres" dotnet run
 ```
 
 ### 3. Starta frontend
@@ -141,118 +121,205 @@ npm install
 npm run dev
 ```
 
-Öppna sedan http://localhost:5173/ i webbläsaren. Backend-API:t nås på http://localhost:8080/api/todos.
+Öppna http://localhost:5173/ i webbläsaren.
 
-## API-exempel
+Övriga frontendkommandon:
 
-### Skapa en uppgift
+| Kommando | Funktion |
+|---|---|
+| `npm run dev` | Startar utvecklingsservern med hot reload |
+| `npm run build` | Typkontrollerar (`tsc`) och bygger till `dist/` |
+| `npm run preview` | Serverar den byggda versionen lokalt |
 
-```bash
-curl -X POST http://localhost:8080/api/todos \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Förbered demo","description":"Skapa wow-effekt","priority":"KRITISK","status":"REGISTRERAD"}'
+## API
+
+### Endpoints
+
+| Metod | Endpoint | Beskrivning | Svar |
+|---|---|---|---|
+| GET | `/api/todos` | Hämta alla uppgifter med historik | 200 |
+| GET | `/api/todos/{id}` | Hämta en uppgift | 200, 404 |
+| POST | `/api/todos` | Skapa en uppgift | 201 med `Location`-header, 400 |
+| PUT | `/api/todos/{id}` | Ersätta alla redigerbara fält | 200, 400, 404 |
+| PATCH | `/api/todos/{id}/status` | Ändra status och logga i historiken | 200, 400, 404 |
+| DELETE | `/api/todos/{id}` | Ta bort uppgiften och dess historik | 204, 404 |
+
+`PUT` finns i API:et men används inte av den nuvarande frontenden.
+
+### Datamodell
+
+Exempel på ett svar (`TodoResponse`):
+
+```json
+{
+  "id": 1,
+  "title": "Planera sprint",
+  "description": "Gå igenom backlog och prioriteringar.",
+  "priority": "HOG",
+  "status": "STARTAD",
+  "createdAt": "2026-11-26T08:00:00Z",
+  "updatedAt": "2026-11-26T09:30:00Z",
+  "history": [
+    { "id": 1, "fromStatus": "REGISTRERAD", "toStatus": "STARTAD", "changedAt": "2026-11-26T09:30:00Z" }
+  ]
+}
 ```
 
-### Ändra status
+Alla tider anges i UTC.
+
+| Fält | Regler |
+|---|---|
+| `title` | Obligatoriskt, 1–200 tecken |
+| `description` | Valfritt, högst 2000 tecken |
+| `priority` | `LAG`, `NORMAL`, `HOG` eller `KRITISK`. Standard vid POST är `NORMAL` |
+| `status` | `REGISTRERAD`, `STARTAD` eller `AVSLUTAD`. Standard vid POST är `REGISTRERAD` |
+
+Enum-värdena skrivs med versaler och utan å, ä och ö för att API-kontraktet ska vara enkelt och portabelt.
+
+### Exempel
+
+Exemplen använder den lokala porten 8080. Kör du i Docker byter du till 8081.
+
+**bash / Git Bash:**
 
 ```bash
+# Skapa en uppgift
+curl -X POST http://localhost:8080/api/todos \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Förbered demo","description":"Skapa wow-effekt","priority":"KRITISK"}'
+
+# Ändra status
 curl -X PATCH http://localhost:8080/api/todos/1/status \
   -H "Content-Type: application/json" \
   -d '{"status":"STARTAD"}'
 ```
 
-Tillåtna statusvärden:
+**PowerShell** (i Windows PowerShell 5.1 är `curl` ett alias för `Invoke-WebRequest`):
 
-- `REGISTRERAD`
-- `STARTAD`
-- `AVSLUTAD`
+```powershell
+# Skapa en uppgift
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/todos `
+  -ContentType "application/json; charset=utf-8" `
+  -Body '{"title":"Förbered demo","description":"Skapa wow-effekt","priority":"KRITISK"}'
 
-Tillåtna prioritetsvärden:
-
-- `LAG`
-- `NORMAL`
-- `HOG`
-- `KRITISK`
-
-## Databas och migreringar
-
-För enkel start använder projektet `Database.EnsureCreated()`. Det gör att databasen och tabellerna skapas automatiskt i demo- och utbildningsmiljö.
-
-För produktion bör du ersätta detta med EF Core-migreringar:
-
-```bash
-cd backend/AttGoraLista.Api
-dotnet tool install --global dotnet-ef
-dotnet ef migrations add InitialCreate
-dotnet ef database update
+# Ändra status
+Invoke-RestMethod -Method Patch -Uri http://localhost:8080/api/todos/1/status `
+  -ContentType "application/json" -Body '{"status":"STARTAD"}'
 ```
 
-Byt därefter `EnsureCreatedAsync()` mot `MigrateAsync()` i `Program.cs`.
+### Felhantering
 
-## Tester
+- Ogiltiga anrop, som en tom rubrik eller ett okänt enum-värde, ger **400** med valideringsdetaljer.
+- Okända ID:n ger **404**.
+- Oväntade fel fångas av ASP.NET Cores problem-details-hantering och returneras som `application/problem+json`.
 
-Kör backendtesterna från repositoryts rot:
+## Arkitektur
+
+```text
+frontend (React, lokalt 5173 / Docker 5174)
+        |
+        | HTTP / JSON
+        v
+backend (ASP.NET Core, lokalt 8080 / Docker 8081)
+        |
+        | Entity Framework Core
+        v
+PostgreSQL (lokalt 5432 / Docker 5433)
+```
+
+### Projektstruktur
+
+```text
+.
+├── .github/workflows/backend.yml   CI: restore, build och test av backend
+├── docker-compose.yml              db, backend och frontend
+├── backend/
+│   ├── AttGoraLista.sln
+│   ├── AttGoraLista.Api/
+│   │   ├── Controllers/            HTTP, statuskoder och validering av anrop
+│   │   ├── Services/               Affärslogik och statusändringar
+│   │   ├── Data/                   DbContext och exempeldata (SeedData)
+│   │   ├── Models/                 Databasentiteter och enum-värden
+│   │   ├── Dtos/                   API-kontrakt som skyddar databasen från direkt exponering
+│   │   ├── Mapping/                Konvertering mellan entiteter och DTO:er
+│   │   ├── Properties/             launchSettings.json för lokal körning
+│   │   ├── Program.cs              Uppstart, DI, CORS, Swagger och databasinitiering
+│   │   └── Dockerfile
+│   └── AttGoraLista.Tests/         xUnit-tester för TodoService
+└── frontend/
+    ├── src/
+    │   ├── App.tsx                 Gränssnittet: lista, formulär, status och borttagning
+    │   ├── api.ts                  Alla anrop till backend
+    │   └── types.ts                TypeScript-typer som speglar API:ets DTO:er
+    ├── nginx.conf                  Serverar den byggda appen i Docker
+    └── Dockerfile
+```
+
+## Konfiguration
+
+| Variabel | Exempel | Funktion |
+|---|---|---|
+| `ConnectionStrings__DefaultConnection` | `Host=db;Port=5432;...` | PostgreSQL-anslutning. Skriver över `appsettings.json` |
+| `ASPNETCORE_ENVIRONMENT` | `Development` | .NET-miljö. Swagger visas bara i `Development` |
+| `ASPNETCORE_URLS` | `http://+:8080` | Adress som backend lyssnar på |
+| `VITE_API_BASE_URL` | `http://localhost:8080/api` | Frontendens API-basadress. Läses vid **build**, inte vid körning |
+
+`VITE_API_BASE_URL` byggs in i JavaScript-koden. Byter du adress i Docker måste frontend-avbildningen byggas om (`docker compose up --build`).
+
+### CORS
+
+Backend tillåter anrop från `http://localhost:5173` (lokalt) och `http://localhost:5174` (Docker), se `Program.cs`. I produktion ska tillåtna origins begränsas till den verkliga domänen.
+
+## Tester och CI
+
+Kör backendtesterna från repots rot:
 
 ```bash
 dotnet test backend/AttGoraLista.sln
 ```
 
-Testerna verifierar bland annat att:
+Testerna använder EF Core InMemory och kräver ingen databas. De verifierar att:
 
 - en uppgift kan skapas
-- statusändring skapar en historikpost
-- en saknad uppgift ger ett kontrollerat resultat
+- en statusändring skapar en historikpost
+- en uppgift som saknas ger ett kontrollerat resultat (`null`)
 
-## Konfiguration
+GitHub Actions ([backend.yml](.github/workflows/backend.yml)) bygger och testar backend vid varje push och pull request som rör `backend/`. Frontenden har ännu inga automatiska tester.
 
-Viktiga miljövariabler:
+## Databas och migreringar
 
-| Variabel | Exempel | Funktion |
-|---|---|---|
-| `ConnectionStrings__DefaultConnection` | `Host=db;...` | PostgreSQL-anslutning |
-| `ASPNETCORE_ENVIRONMENT` | `Development` | .NET-miljö |
-| `VITE_API_BASE_URL` | `http://localhost:8080/api` | Frontendens API-basadress |
+För att det ska vara enkelt att komma igång använder projektet `Database.EnsureCreatedAsync()`, som skapar databasen och tabellerna automatiskt. `SeedData` lägger bara in exempeldata om tabellen är tom.
 
-## Felhantering
+`EnsureCreated` uppdaterar **inte** ett befintligt schema. Ändrar du modellerna måste databasen raderas och skapas om (se [Felsökning](#felsökning)).
 
-- Ogiltiga DTO:er ger HTTP 400.
-- Okända ID:n ger HTTP 404.
-- Oväntade fel fångas av ASP.NET Cores problem-details-hantering.
-- Enum-värden serialiseras som text för att göra JSON lättläst.
-
-## CORS
-
-I utvecklingsläge tillåts frontend på `http://localhost:5173`, och i Docker på `http://localhost:5174`. För produktion ska tillåtna origins begränsas till den verkliga domänen.
-
-## Skapa ett nytt GitHub-repository
-
-GitHub tillåter normalt inte parenteser och blanksteg i repositorynamn. Använd därför `att-gora-lista-dotnet` och behåll **Att göra-lista (.NET version)** som projekttitel.
+För produktion bör du byta till EF Core-migreringar:
 
 ```bash
-git init
-git add .
-git commit -m "Initial .NET version"
-git branch -M main
-git remote add origin https://github.com/StefanOhlsson/att-gora-lista-dotnet.git
-git push -u origin main
+cd backend/AttGoraLista.Api
+dotnet tool install --global dotnet-ef
+dotnet ef migrations add InitialCreate
 ```
 
-Skapa repositoryt på GitHub innan sista två kommandona, eller använd GitHub CLI:
+Byt därefter `EnsureCreatedAsync()` mot `MigrateAsync()` i `Program.cs`. Radera den befintliga databasen innan du kör första gången, eftersom tabellerna från `EnsureCreated` annars krockar med migreringen.
 
-```bash
-gh repo create StefanOhlsson/att-gora-lista-dotnet --public --source=. --remote=origin --push
-```
+## Felsökning
+
+| Problem | Lösning |
+|---|---|
+| Frontend visar nätverksfel lokalt | Kontrollera att backend körs på http://localhost:8080 och att frontend körs på port 5173, eftersom CORS bara tillåter 5173 och 5174 |
+| Backend kan inte ansluta till databasen | Kontrollera porten: Docker-databasen ligger på **5433**, inte 5432 |
+| En port är redan upptagen | Stoppa processen som använder porten, eller ändra portmappningen i `docker-compose.yml` |
+| Fel om kolumner eller tabeller efter att modellen ändrats | Radera databasen: `docker compose down -v` och starta igen |
+| `curl` beter sig konstigt i PowerShell | Använd `curl.exe` eller `Invoke-RestMethod` (se [Exempel](#exempel)) |
 
 ## Fortsatt utveckling
 
-Lämpliga nästa steg:
-
 1. Lägg till autentisering med OpenID Connect och JWT.
 2. Ersätt `EnsureCreated` med riktiga migreringar.
-3. Lägg till integrationstester med Testcontainers för PostgreSQL.
-4. Lägg till GitHub Actions för build och test.
-5. Lägg till pagination, filtrering och optimistic concurrency.
+3. Lägg till integrationstester med `WebApplicationFactory` och Testcontainers för PostgreSQL.
+4. Lägg till frontendtester och bygg frontend i CI.
+5. Lägg till paginering, filtrering och optimistic concurrency.
 
 ## Licens
 
-Lägg till önskad licens innan repositoryt publiceras. Ingen licensfil genereras automatiskt eftersom licensvalet är ett juridiskt beslut för repositoryägaren.
+Ingen licens har valts ännu. Utan en licensfil har ingen annan rätt att använda, kopiera eller ändra koden.
